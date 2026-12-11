@@ -157,7 +157,7 @@
     var nsec = hp.reduce(function (a, f) { return a + (f.ns || 0); }, 0);
     view.innerHTML = '<div class="wrap">' + (note ? '<p class="muted">' + esc(note) + "</p>" : "") +
       "<h1>The House\u2019s procedural works, linked together</h1>" +
-      '<p class="lede">Read House Practice, the House Rules and Manual, and the precedents from Hinds\u2019 (1907) to the current series. Follow a citation straight to the section it names, and see from any Manual section or precedent which passages cite it.</p>' +
+      '<p class="lede">Read House Practice, the House Rules and Manual, and the precedents from Hinds\u2019 (1907) to the current series. Follow a citation straight to the section it names, and see from any Manual section or precedent which passages cite it. Select any passage to highlight it and clip it as an image for sharing, with its citation attached.</p>' +
       '<div class="works">' +
       '<section class="work"><h2>House Practice</h2><p class="ed">A Guide to the Rules, Precedents and Procedures of the House · fifth edition, 2024</p><dl><dt>Chapters</dt><dd>' + hp.length + "</dd><dt>Sections</dt><dd>" + nsec + "</dd><dt>Printed pages</dt><dd>1–" + hp[hp.length - 1].p[1] + '</dd></dl><a class="go" href="#hp-1">Start at chapter 1, Adjournment</a></section>' +
       '<section class="work"><h2>House Rules and Manual</h2><p class="ed">Constitution, Jefferson’s Manual and Rules of the House · 119th Congress (H. Doc. 118-187)</p><dl><dt>Sections</dt><dd>§§ 1–1130</dd><dt>Rules</dt><dd>I–XXIX, with annotations</dd><dt>Printed pages</dt><dd>1–' + man[man.length - 1].p[1] + '</dd></dl><a class="go" href="#man-rule1">Start at Rule I, The Speaker</a></section>' +
