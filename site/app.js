@@ -223,7 +223,22 @@
     return h + "</nav>";
   }
   var pendingTerms = null;
+  /* ---------------- back button and remembered reading position */
+  var depth = 0, pendingY = null, isPop = false;
+  function saveState(y) { try { history.replaceState({ d: depth, y: y }, ""); } catch (e) {} }
+  function showBack() { var b = $("backbtn"); if (b) b.hidden = depth < 1; }
+  window.addEventListener("popstate", function (e) {
+    if (e.state === null || typeof e.state !== "object") return;
+    isPop = true; depth = e.state.d || 0; pendingY = typeof e.state.y === "number" ? e.state.y : null;
+  });
+  function restoreY() {
+    if (pendingY === null) return false;
+    var y = pendingY; pendingY = null;
+    window.scrollTo(0, y); syncToc();
+    return true;
+  }
   function goAnchor(anchor, opts) {
+    if (restoreY()) return;
     var el = anchor ? document.getElementById(anchor) : null;
     if (!el) { window.scrollTo(0, 0); view.focus({ preventScroll: true }); return; }
     var target = el;
@@ -266,7 +281,7 @@
     }
   }
   var st = null;
-  window.addEventListener("scroll", function () { if (st) return; st = setTimeout(function () { st = null; syncToc(); }, 120); }, { passive: true });
+  window.addEventListener("scroll", function () { if (st) return; st = setTimeout(function () { st = null; syncToc(); saveState(window.scrollY); }, 120); }, { passive: true });
   toc.addEventListener("change", function (e) {
     if (e.target.id === "tonly") {
       textOnly = e.target.checked; store.set("hpr-textonly", textOnly ? "1" : "0");
@@ -554,10 +569,17 @@
     hidePop();
     var r = parseHash(location.hash);
     if (r.view === "doc") renderDoc(r);
-    else if (r.view === "search") { renderSearch(); window.scrollTo(0, 0); }
+    else if (r.view === "search") { renderSearch(); if (!restoreY()) window.scrollTo(0, 0); }
     else { current = null; closeDrawers(); renderHome(r.unknown ? "That address does not match anything loaded here, so this is the start page." : ""); }
   }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", function () {
+    if (!isPop) { depth++; pendingY = null; saveState(0); }
+    isPop = false;
+    showBack();
+    route();
+  });
+  $("backbtn").addEventListener("click", function () { history.back(); });
+  saveState(window.scrollY || 0);
   buildSide();
   route();
   if (!location.hash || location.hash === "#home") { var d = $("nav-hp"); if (d) d.open = true; var d2 = $("nav-manual"); if (d2) d2.open = true; }

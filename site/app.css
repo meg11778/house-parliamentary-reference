@@ -210,3 +210,7 @@ mark{background:var(--mark);color:var(--markink);padding:0 1px;border-radius:2px
 .doc.prec p.q2{font-size:.82em;margin-left:2.2em}
 .doc p.ocr{font-family:var(--sans);font-size:13px;color:var(--ink2);background:var(--brass-bg);border-left:3px solid var(--brass);padding:8px 12px;border-radius:0 4px 4px 0}
 #side li a .n{white-space:nowrap}
+.backbtn{flex:0 0 auto;height:34px;padding:0 12px;font:inherit;font-weight:500;color:var(--accent);background:var(--card);border:1px solid var(--rule);border-radius:6px;cursor:pointer;white-space:nowrap}
+.backbtn:hover{background:var(--accent-bg)}
+.backbtn[hidden]{display:none}
+@media (max-width:820px){.backbtn{padding:0 9px;font-size:13px}}
