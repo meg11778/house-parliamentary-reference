@@ -762,6 +762,16 @@ for i, sh in enumerate(shards):
     with open(f"{SITE}/data/search-{i}.js", "w") as f:
         f.write("HPR.txt(" + json.dumps({k: d for k, d in sh}, ensure_ascii=False, separators=(",", ":")) + ");\n")
 core["shards"] = len(shards)
+# version stamp: a hash of everything the page loads, so browsers refetch after each build
+import hashlib, glob as _glob
+hh = hashlib.sha1()
+for pth in sorted(_glob.glob(f"{SITE}/content/*.js") + _glob.glob(f"{SITE}/data/search-*.js") + [f"{SITE}/app.js", f"{SITE}/app.css"]):
+    hh.update(open(pth, "rb").read())
+hh.update(json.dumps(core, sort_keys=True).encode())
+core["v"] = hh.hexdigest()[:10]
+idx = open(f"{SITE}/index.html").read()
+idx = re.sub(r'(app\.css|app\.js|data/core\.js)(\?v=[0-9a-f]+)?"', lambda m: f'{m.group(1)}?v={core["v"]}"', idx)
+open(f"{SITE}/index.html", "w").write(idx)
 with open(f"{SITE}/data/core.js", "w") as f:
     f.write("window.HPR_CORE=" + json.dumps(core, ensure_ascii=False, separators=(",", ":")) + ";\n")
 

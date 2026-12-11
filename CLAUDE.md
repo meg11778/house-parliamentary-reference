@@ -24,4 +24,6 @@ The plan, decisions, counts and known gaps live in the claude.ai Project doc
 - Deschler-family and 2017 Precedents reading units are one section each, keyed
   `deschler-<chapter>-<section>`; headnote anchors are `s<section>-<number>`.
 - A failed Pages run must be started fresh (workflow_dispatch), not re-run.
+- `assemble.py` stamps `index.html` and every script request with a content hash (`?v=`)
+  so browsers pick up each build; after editing `app.js` or `app.css` by hand, rerun it.
 - Commit generated `site/` files together with the script change that produced them.

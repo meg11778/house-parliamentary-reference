@@ -24,7 +24,7 @@
 
   function loadScript(src, cb, fail) {
     var s = document.createElement("script");
-    s.src = src; s.async = true;
+    s.src = src + (CORE.v ? "?v=" + CORE.v : ""); s.async = true;
     s.onload = function () { cb && cb(); };
     s.onerror = function () { fail && fail(); };
     document.head.appendChild(s);
