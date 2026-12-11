@@ -271,6 +271,34 @@ WORKNAME = {
     "cr": "Congressional Record",
 }
 stats = collections.Counter()
+from crec_index import iso as cr_iso
+CREC = json.load(open("crec_index.json")) if os.path.exists("crec_index.json") else {}
+
+
+def cr_link(c):
+    d = cr_iso(c.get("date", ""))
+    e = CREC.get(d) if d else None
+    if not e:
+        return None
+    pm = re.match(r"\d+", c.get("pages", ""))
+    page = int(pm.group()) if pm else None
+    url = e["u"]
+    k = e["k"]
+    if k == "bound":
+        if page and e.get("s") and 0 <= page - e["s"] < 3000:
+            url += f"#page={page - e['s'] + 1}"
+            tip = f"Congressional Record (bound edition), {c['date']}: opens at page {page}"
+        else:
+            tip = f"Congressional Record (bound edition), {c['date']}: the whole day"
+    elif k == "daily":
+        tip = f"Congressional Record (daily edition), House proceedings of {c['date']}" + ("; its page numbers differ from the bound page cited" if page else "")
+    elif k == "bound-part":
+        tip = f"Congressional Record (bound edition): the part that covers {c['date']}"
+    else:
+        tip = f"Congressional Record (bound edition, scanned), {'House proceedings of' if k == 'bound-house' else 'all proceedings of'} {c['date']}" + (f"; go to page {page}" if page else "") + ". Large file"
+    stats[("cr", k)] += 1
+    return f'<a class="c x" target="_blank" rel="noopener" href="{escq(url)}" title="{escq(tip)}">'
+
 backlinks = collections.defaultdict(list)  # manual sec -> [(file, bid, label, snippet)]
 unresolved_sc = collections.Counter()
 
@@ -309,6 +337,10 @@ def cite_open(c, work, ctx):
             if a not in constdiv[dk]["cas"]:
                 a = f"a{c['num']}"
             href = f"#man-{dk}" + (f"-{a}" if a in constdiv[dk]["cas"] else "")
+    elif t == "cr":
+        o = cr_link(c)
+        if o:
+            return o, "</a>"
     elif t == "usc":
         n = re.match(r"\d+[a-zA-Z]*", c["n"]).group()
         return f'<a class="c x" target="_blank" rel="noopener" href="https://www.govinfo.gov/link/uscode/{c["title"]}/{escq(n)}">', "</a>"

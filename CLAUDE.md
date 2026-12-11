@@ -26,4 +26,7 @@ The plan, decisions, counts and known gaps live in the claude.ai Project doc
 - A failed Pages run must be started fresh (workflow_dispatch), not re-run.
 - `assemble.py` stamps `index.html` and every script request with a content hash (`?v=`)
   so browsers pick up each build; after editing `app.js` or `app.css` by hand, rerun it.
+- `build/crec_index.json` is a committed cache of Congressional Record lookups. `crec_index.py`
+  only queries govinfo for dates missing from it; govinfo answers 503 when busy, so keep its
+  concurrency low and rerun if many dates fall back to the daily edition.
 - Commit generated `site/` files together with the script change that produced them.

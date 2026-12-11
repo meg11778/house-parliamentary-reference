@@ -10,7 +10,7 @@ A linked, searchable reading library of U.S. House of Representatives procedure.
 | Cannon's Precedents | Vols. VI-VIII (1936) | Loaded, linked |
 | Deschler's, Deschler-Brown, Deschler-Brown-Johnson | Vols. 1-18, chapters 1-41 | Loaded, linked (vol. 16 is a scan with machine-read text) |
 | Precedents of the House | 2017 series, vols. 1-3, chapters 1-9 | Loaded, linked |
-| Congressional Record | | Citations tagged, not linked |
+| Congressional Record | 1941 to date, on govinfo.gov | Citations in House Practice and the Manual link to that day's PDF (to the cited page for 1999-2018) |
 
 ## Use it
 
@@ -39,6 +39,7 @@ build/build.sh
 | `build/parse_prec.py` | Hinds' and Cannon's to chapters and numbered sections |
 | `build/parse_desch.py` | Deschler's family and the 2017 Precedents to one unit per section, with numbered headnotes |
 | `build/check_links.py` | Fails if any internal link does not resolve |
+| `build/crec_index.py` | Looks up the govinfo PDF for each cited Record date; results are kept in `build/crec_index.json` |
 | `build/cite.py` | Every citation pattern |
 | `build/assemble.py` | Resolves citations, builds backlinks, search data and the site files |
 | `site/app.js`, `site/app.css`, `site/index.html` | The reader. Hand-written, not generated |
