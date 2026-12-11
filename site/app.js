@@ -365,7 +365,7 @@
     if (a && a.getAttribute("href") === location.hash) { e.preventDefault(); route(); }
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { hidePop(); closeDrawers(); }
+    if (e.key === "Escape") { hidePop(); closeDrawers(); if (!modal.hidden) closeClip(); }
     if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $("q").focus(); $("q").select(); }
   });
 
@@ -563,6 +563,209 @@
   $("navbtn").addEventListener("click", function () { var o = !side.classList.contains("open"); closeDrawers(); if (o) { side.classList.add("open"); $("scrim").hidden = false; this.setAttribute("aria-expanded", "true"); } });
   $("tocbtn").addEventListener("click", function () { var o = !toc.classList.contains("open"); closeDrawers(); if (o) { toc.classList.add("open"); $("scrim").hidden = false; this.setAttribute("aria-expanded", "true"); } });
   $("scrim").addEventListener("click", closeDrawers);
+
+
+  /* ---------------- clip a passage as an image */
+  var clipBtn = document.createElement("button");
+  clipBtn.type = "button"; clipBtn.id = "clipbtn"; clipBtn.hidden = true; clipBtn.textContent = "Clip as image";
+  document.body.appendChild(clipBtn);
+  var modal = document.createElement("div");
+  modal.id = "clipmodal"; modal.hidden = true; modal.setAttribute("role", "dialog"); modal.setAttribute("aria-modal", "true"); modal.setAttribute("aria-label", "Clip a passage as an image");
+  modal.innerHTML = '<div class="cm"><div class="cmh"><h2>Clip as image</h2><button type="button" id="cmclose" aria-label="Close">×</button></div>' +
+    '<div class="cmo"><label><input type="radio" name="cmctx" value="ctx" checked> Whole paragraph, selection highlighted</label><label><input type="radio" name="cmctx" value="sel"> Selection only</label>' +
+    '<label><input type="radio" name="cmshape" value="auto" checked> Fit to text</label><label><input type="radio" name="cmshape" value="wide"> Wide (16:9)</label><label><input type="radio" name="cmshape" value="square"> Square</label>' +
+    '<label><input type="checkbox" id="cmdark"> Dark</label></div>' +
+    '<div class="cmp"><canvas id="cmcanvas" aria-label="Preview of the image"></canvas></div><p class="cmn" id="cmnote"></p>' +
+    '<div class="cma"><button type="button" id="cmcopy" class="pri">Copy image</button><button type="button" id="cmdl">Download PNG</button><button type="button" id="cmtext">Copy quote and citation</button><button type="button" id="cmlink">Copy link</button><a id="cmx" target="_blank" rel="noopener">Open a post on X</a></div></div>';
+  document.body.appendChild(modal);
+  var clip = null; // {blocks:[[{t,hl}]], cite, link, quote}
+  var BLOCKSEL = "p, li, h2, h3, h4, blockquote, td, th";
+  function blockOf(node) {
+    var el = node.nodeType === 1 ? node : node.parentElement;
+    el = el && el.closest(BLOCKSEL);
+    return el && view.contains(el) && el.closest(".doc") && !el.closest(".bl, .sx, .dh") ? el : null;
+  }
+  function segsOf(block, range) {
+    var w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { return n.parentElement.closest(".pg, .bl") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
+    var segs = [], n;
+    while ((n = w.nextNode())) {
+      var len = n.nodeValue.length, s = 0, e = len;
+      if (!range.intersectsNode(n)) { s = e = 0; }
+      else {
+        if (range.startContainer === n) s = range.startOffset;
+        if (range.endContainer === n) e = range.endOffset;
+      }
+      var t = n.nodeValue;
+      if (s > 0) segs.push({ t: t.slice(0, s), hl: false });
+      if (e > s) segs.push({ t: t.slice(s, e), hl: true });
+      if (e < len) segs.push({ t: t.slice(e), hl: false });
+      if (s === 0 && e === 0 && len) { segs.pop(); segs.push({ t: t, hl: false }); }
+    }
+    var out = [];
+    segs.forEach(function (x) { if (out.length && out[out.length - 1].hl === x.hl) out[out.length - 1].t += x.t; else out.push({ t: x.t, hl: x.hl }); });
+    return out;
+  }
+  function currentSelection() {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    var range = sel.getRangeAt(0);
+    if (sel.toString().trim().length < 3) return null;
+    var a = blockOf(range.startContainer), b = blockOf(range.endContainer);
+    if (!a || !b || !current) return null;
+    return { range: range, a: a, b: b };
+  }
+  function buildClip() {
+    var cs = currentSelection();
+    if (!cs) return null;
+    var blocks = [], all = Array.prototype.slice.call(view.querySelectorAll(".doc " + BLOCKSEL)).filter(function (el) { return !el.closest(".bl, .sx, .dh") && !el.querySelector(BLOCKSEL); });
+    var i = all.indexOf(cs.a), k = all.indexOf(cs.b);
+    if (i < 0 || k < 0) { i = all.indexOf(cs.a.closest("p, li") || cs.a); k = i; }
+    if (i < 0) return null;
+    for (var x = i; x <= Math.min(k, i + 7); x++) { var sg = segsOf(all[x], cs.range); if (sg.some(function (s) { return s.hl && s.t.trim(); })) blocks.push(sg); }
+    if (!blocks.length) return null;
+    var f = FILES[current.file], first = all[i];
+    // nearest section marker and printed page before the passage
+    var sec = "", page = "", marks = view.querySelectorAll(".doc .sx[id], .doc h3.sec[id], .doc .pg");
+    for (var m = 0; m < marks.length; m++) {
+      if (marks[m].compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING || marks[m] === first || first.contains(marks[m])) {
+        if (marks[m].classList.contains("pg")) page = marks[m].textContent.trim();
+        else { var sn = marks[m].querySelector(".sn"); if (sn) sec = sn.textContent.replace(/\.$/, "").trim(); }
+      } else break;
+    }
+    var cite = label(f);
+    if (sec && cite.indexOf(sec) < 0) cite += ", " + sec;
+    if (page) cite += ", p. " + page;
+    var bid = first.id || (first.querySelector("[id^='b']") || {}).id || "";
+    var base = location.href.split("#")[0];
+    var quote = blocks.map(function (b) { return b.filter(function (s) { return s.hl; }).map(function (s) { return s.t; }).join(" ").replace(/\s+/g, " ").trim(); }).join(" ");
+    return { blocks: blocks, cite: cite, link: base + "#" + current.file + (/^b\d+$/.test(bid) ? "-" + bid : ""), quote: quote };
+  }
+  function trimContext(segs) {
+    // keep about 260 characters of context on each side of the highlighted part
+    var first = -1, last = -1;
+    segs.forEach(function (s, i) { if (s.hl) { if (first < 0) first = i; last = i; } });
+    var out = segs.slice(first, last + 1).map(function (s) { return { t: s.t, hl: s.hl }; });
+    var before = segs.slice(0, first).map(function (s) { return s.t; }).join(""), after = segs.slice(last + 1).map(function (s) { return s.t; }).join("");
+    if (before.length > 300) { before = before.slice(-260); before = "…" + before.slice(before.indexOf(" ")); }
+    if (after.length > 300) { after = after.slice(0, 260); after = after.slice(0, after.lastIndexOf(" ")) + "…"; }
+    if (before) out.unshift({ t: before, hl: false });
+    if (after) out.push({ t: after, hl: false });
+    return out;
+  }
+  function drawClip() {
+    if (!clip) return;
+    var mode = modal.querySelector("input[name=cmctx]:checked").value, shape = modal.querySelector("input[name=cmshape]:checked").value, dark = $("cmdark").checked;
+    var C = dark ? { bg: "#13171c", ink: "#e5e8eb", muted: "#929da8", rule: "#2d3640", brass: "#dcb565", mark: "#6b5210", markink: "#ffffff" } : { bg: "#f5f6f3", ink: "#18212b", muted: "#65717c", rule: "#d3d8d1", brass: "#8a5f12", mark: "#ffe28a", markink: "#18212b" };
+    var paras = clip.blocks.map(function (b) { return mode === "sel" ? [{ t: b.filter(function (s) { return s.hl; }).map(function (s) { return s.t; }).join(" "), hl: false }] : trimContext(b); });
+    var W = 1600, PAD = 110, serif = '"Source Serif 4", "Iowan Old Style", Georgia, serif', sans = '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif';
+    var cv = $("cmcanvas"), g = cv.getContext("2d");
+    function layout(fs) {
+      g.font = fs + "px " + serif;
+      var lh = Math.round(fs * 1.5), maxw = W - PAD * 2 - 28, lines = [], sp = g.measureText(" ").width;
+      paras.forEach(function (segs, pi) {
+        var words = [];
+        segs.forEach(function (s) {
+          var parts = s.t.replace(/\s+/g, " ").split(" ");
+          parts.forEach(function (p, i) {
+            if (p) words.push({ t: p, hl: s.hl, w: g.measureText(p).width, glue: i === 0 && words.length && !/^\s/.test(s.t) && !words[words.length - 1].sp });
+            if (words.length) words[words.length - 1].sp = i < parts.length - 1 || /\s$/.test(s.t);
+          });
+        });
+        var line = [], x = 0;
+        words.forEach(function (wd) {
+          var gap = line.length && !wd.glue ? sp : 0;
+          if (line.length && x + gap + wd.w > maxw && !wd.glue) { lines.push(line); line = []; x = 0; gap = 0; }
+          wd.x = x + gap; x = wd.x + wd.w; line.push(wd);
+        });
+        if (line.length) lines.push(line);
+        if (pi < paras.length - 1) lines.push(null);
+      });
+      var h = 0; lines.forEach(function (l) { h += l ? lh : Math.round(lh * 0.45); });
+      return { fs: fs, lh: lh, lines: lines, h: h };
+    }
+    // citation: top right, light gray, wrapped to at most three lines
+    var citeC = dark ? "#8a949e" : "#8d969e", citeFs = 26, citeLh = 36, citeLines = [], cw = "";
+    g.font = citeFs + "px " + sans;
+    clip.cite.split(" ").forEach(function (wd) {
+      if (cw && g.measureText(cw + " " + wd).width > W - PAD * 2 + 28) { citeLines.push(cw); cw = wd; } else cw = cw ? cw + " " + wd : wd;
+    });
+    if (cw) citeLines.push(cw);
+    if (citeLines.length > 3) { citeLines = citeLines.slice(0, 3); citeLines[2] = citeLines[2].replace(/[\s,]+\S*$/, "") + "\u2026"; }
+    var foot = 104, top = 64 + citeLines.length * citeLh + 34, target = shape === "wide" ? 900 : shape === "square" ? 1600 : 0, L = null;
+    for (var fs = 50; fs >= 26; fs -= 2) { L = layout(fs); if (!target ? (L.h + top + foot <= 900 || fs <= 40) : L.h + top + foot <= target) break; }
+    var H = Math.max(target || 0, L.h + top + foot, 560);
+    var over = target && L.h + top + foot > target;
+    cv.width = W; cv.height = H;
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    var y = top + (target ? Math.max(0, (H - foot - top - L.h) / 2) : 0);
+    g.fillStyle = C.brass; g.fillRect(PAD - 28, y + 6, 6, L.h - 8);
+    g.font = L.fs + "px " + serif; g.textBaseline = "alphabetic";
+    L.lines.forEach(function (line) {
+      if (!line) { y += Math.round(L.lh * 0.45); return; }
+      var i = 0;
+      while (i < line.length) {
+        if (line[i].hl) {
+          var j2 = i; while (j2 + 1 < line.length && line[j2 + 1].hl) j2++;
+          g.fillStyle = C.mark; g.fillRect(PAD + line[i].x - 5, y + L.lh * 0.16, line[j2].x + line[j2].w - line[i].x + 10, L.lh * 0.86);
+          i = j2 + 1;
+        } else i++;
+      }
+      line.forEach(function (wd) { g.fillStyle = wd.hl ? C.markink : C.ink; g.fillText(wd.t, PAD + wd.x, y + L.lh * 0.78); });
+      y += L.lh;
+    });
+    g.font = citeFs + "px " + sans; g.fillStyle = citeC; g.textAlign = "right";
+    citeLines.forEach(function (ln, i) { g.fillText(ln, W - PAD + 28, 64 + citeFs + i * citeLh); });
+    g.textAlign = "left";
+    var fy = H - foot + 22;
+    g.fillStyle = C.rule; g.fillRect(PAD - 28, fy, W - (PAD - 28) * 2, 2);
+    g.font = "22px " + sans; g.fillStyle = citeC;
+    g.fillText(location.host ? location.host + location.pathname.replace(/index\.html$/, "").replace(/\/$/, "") : "House parliamentary reference", PAD - 28, fy + 48);
+    g.font = "32px " + serif; g.fillStyle = C.brass; g.textAlign = "right"; g.fillText("\u00a7", W - PAD + 28, fy + 52); g.textAlign = "left";
+    $("cmnote").textContent = over ? "This passage is too long for that shape, so the image is taller. Select less text, or use Selection only." : cv.width + " × " + cv.height + " pixels";
+  }
+  function openClip() {
+    clip = buildClip();
+    if (!clip) return;
+    clipBtn.hidden = true;
+    modal.hidden = false;
+    $("cmx").href = "https://x.com/intent/post?text=" + encodeURIComponent("“" + (clip.quote.length > 180 ? clip.quote.slice(0, 177).replace(/\s+\S*$/, "") + "…" : clip.quote) + "” " + clip.cite) + "&url=" + encodeURIComponent(clip.link);
+    var go = function () { drawClip(); $("cmcopy").focus(); };
+    if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('44px "Source Serif 4"'), document.fonts.load('600 27px "IBM Plex Sans"')]).then(go, go); else go();
+  }
+  function closeClip() { modal.hidden = true; clip = null; }
+  function flashBtn(b, msg) { var o = b.getAttribute("data-l") || b.textContent; b.setAttribute("data-l", o); b.textContent = msg; setTimeout(function () { b.textContent = o; }, 1800); }
+  function placeClipBtn() {
+    var cs = modal.hidden ? currentSelection() : null;
+    if (!cs) { clipBtn.hidden = true; return; }
+    var rects = cs.range.getClientRects(), r = rects[rects.length - 1];
+    if (!r) { clipBtn.hidden = true; return; }
+    clipBtn.hidden = false;
+    var x = Math.min(r.right + window.scrollX + 8, window.scrollX + document.documentElement.clientWidth - clipBtn.offsetWidth - 10);
+    clipBtn.style.left = Math.max(8, x) + "px"; clipBtn.style.top = (r.bottom + window.scrollY + 8) + "px";
+  }
+  document.addEventListener("selectionchange", function () { clearTimeout(placeClipBtn.t); placeClipBtn.t = setTimeout(placeClipBtn, 180); });
+  clipBtn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  clipBtn.addEventListener("click", openClip);
+  modal.addEventListener("change", drawClip);
+  modal.addEventListener("click", function (e) { if (e.target === modal) closeClip(); });
+  $("cmclose").addEventListener("click", closeClip);
+  $("cmdl").addEventListener("click", function () {
+    $("cmcanvas").toBlob(function (blob) {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = (clip.cite.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "clip") + ".png";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }, "image/png");
+  });
+  $("cmcopy").addEventListener("click", function () {
+    var b = this;
+    try {
+      var item = new ClipboardItem({ "image/png": new Promise(function (res) { $("cmcanvas").toBlob(res, "image/png"); }) });
+      navigator.clipboard.write([item]).then(function () { flashBtn(b, "Copied"); }, function () { flashBtn(b, "Could not copy; download instead"); });
+    } catch (e) { flashBtn(b, "Could not copy; download instead"); }
+  });
+  function copyText(b, t) { try { navigator.clipboard.writeText(t).then(function () { flashBtn(b, "Copied"); }, function () { flashBtn(b, "Could not copy"); }); } catch (e) { flashBtn(b, "Could not copy"); } }
+  $("cmtext").addEventListener("click", function () { copyText(this, "“" + clip.quote + "” " + clip.cite + ". " + clip.link); });
+  $("cmlink").addEventListener("click", function () { copyText(this, clip.link); });
 
   /* ---------------- router */
   function route() {

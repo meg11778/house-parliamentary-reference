@@ -214,3 +214,20 @@ mark{background:var(--mark);color:var(--markink);padding:0 1px;border-radius:2px
 .backbtn:hover{background:var(--accent-bg)}
 .backbtn[hidden]{display:none}
 @media (max-width:820px){.backbtn{padding:0 9px;font-size:13px}}
+
+/* ---------- clip as image */
+#clipbtn{position:absolute;z-index:45;height:32px;padding:0 12px;font:inherit;font-size:13px;font-weight:600;color:var(--card);background:var(--brass);border:0;border-radius:6px;cursor:pointer;box-shadow:0 4px 14px rgba(10,20,30,.25)}
+#clipbtn[hidden],#clipmodal[hidden]{display:none}
+#clipmodal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,15,20,.55)}
+.cm{width:min(880px,100%);max-height:100%;overflow:auto;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:16px 18px 18px}
+.cmh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.cmh h2{margin:0;font-family:var(--serif);font-size:1.25rem}
+#cmclose{width:34px;height:34px;font-size:22px;line-height:1;color:var(--ink);background:transparent;border:1px solid var(--rule);border-radius:6px;cursor:pointer}
+.cmo{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:12px;font-size:13.5px;color:var(--ink2)}
+.cmo label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.cmp{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:10px;max-height:52vh;overflow:auto;text-align:center}
+#cmcanvas{max-width:100%;height:auto;border-radius:3px;box-shadow:0 2px 10px rgba(10,20,30,.18)}
+.cmn{margin:6px 0 12px;font-size:12.5px;color:var(--muted)}
+.cma{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cma button,.cma a{height:36px;padding:0 14px;display:inline-flex;align-items:center;font:inherit;font-weight:500;color:var(--accent);background:var(--card);border:1px solid var(--rule);border-radius:6px;cursor:pointer;text-decoration:none}
+.cma button.pri{color:var(--card);background:var(--accent);border-color:var(--accent)}

@@ -20,6 +20,9 @@ Open `site/index.html` in a browser, or serve the `site/` folder from any static
 Nothing needs a server. Addresses are plain hashes: `#hp-2-s11`, `#man-s911`,
 `#man-rule16-c4`, `#hinds-s5371`, `#cannon-s2647`, `#deschler-27-3-s3-77`, `#precedents-1-11`.
 
+Select any passage to clip it as an image: the selection is highlighted in its paragraph, with the
+citation in the top right corner. Copy it, download it, or open a post on X.
+
 ## Rebuild it
 
 ```
