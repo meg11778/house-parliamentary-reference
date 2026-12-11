@@ -1,0 +1,42 @@
+# House parliamentary reference
+
+A linked, searchable reading library of U.S. House of Representatives procedure.
+
+| Work | Edition | Status |
+|---|---|---|
+| House Practice | Fifth edition, 2024 | Loaded, linked |
+| House Rules and Manual | 119th Congress (H. Doc. 118-187) | Loaded, linked |
+| Hinds' Precedents | Vols. I-V (1907) | Loaded, linked |
+| Cannon's Precedents | Vols. VI-VIII (1936) | Loaded, linked |
+| Deschler's, Deschler-Brown, Precedents (2017 series) | | Citations tagged, text not loaded |
+| Congressional Record | | Citations tagged, not linked |
+
+## Use it
+
+Open `site/index.html` in a browser, or serve the `site/` folder from any static host.
+Nothing needs a server. Addresses are plain hashes: `#hp-2-s11`, `#man-s911`,
+`#man-rule16-c4`, `#hinds-s5371`, `#cannon-s2647`.
+
+## Rebuild it
+
+```
+pip install pymupdf
+build/build.sh
+```
+
+`build/fetch_sources.sh` downloads the source PDFs from govinfo.gov into `src_raw/`
+(about 35 MB, not kept in git). The parsers write intermediate JSON to `build/data/`
+(not kept in git); `assemble.py` writes `site/`.
+
+| File | What it does |
+|---|---|
+| `build/pdfblocks.py` | Shared PDF helpers: styled lines, baseline merging, hyphen repair |
+| `build/parse_hp.py` | House Practice PDF to chapters, sections, tables, figures |
+| `build/parse_manual.py` | Manual PDF to a block stream with section anchors from the margin headings |
+| `build/parse_prec.py` | Hinds' and Cannon's to chapters and numbered sections |
+| `build/cite.py` | Every citation pattern |
+| `build/assemble.py` | Resolves citations, builds backlinks, search data and the site files |
+| `site/app.js`, `site/app.css`, `site/index.html` | The reader. Hand-written, not generated |
+
+The sources are U.S. government works published by the Government Publishing Office.
+This is an unofficial reading copy; check the official PDF before citing.
