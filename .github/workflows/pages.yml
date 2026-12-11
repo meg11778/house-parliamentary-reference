@@ -27,3 +27,9 @@ jobs:
       - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # GitHub's deploy step fails now and then for no reason of ours: try once more
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
