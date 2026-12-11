@@ -574,7 +574,8 @@
   modal.innerHTML = '<div class="cm"><div class="cmh"><h2>Clip as image</h2><button type="button" id="cmclose" aria-label="Close">×</button></div>' +
     '<div class="cmo"><label><input type="radio" name="cmctx" value="ctx" checked> Whole paragraph, selection highlighted</label><label><input type="radio" name="cmctx" value="sel"> Selection only</label>' +
     '<label><input type="radio" name="cmshape" value="auto" checked> Fit to text</label><label><input type="radio" name="cmshape" value="wide"> Wide (16:9)</label><label><input type="radio" name="cmshape" value="square"> Square</label>' +
-    '<label><input type="checkbox" id="cmdark"> Dark</label></div>' +
+    '<label><input type="checkbox" id="cmbar" checked> Quote bar</label><label><input type="checkbox" id="cmdark"> Dark</label></div>' +
+    '<div class="cmt"><span>Adjust the highlight: drag across the text below to</span><label><input type="radio" name="cmtool" value="add" checked> add</label><label><input type="radio" name="cmtool" value="erase"> erase</label><button type="button" id="cmclear">Clear all</button><button type="button" id="cmreset">Reset</button></div><div id="cmedit" class="cme"></div>' +
     '<div class="cmp"><canvas id="cmcanvas" aria-label="Preview of the image"></canvas></div><p class="cmn" id="cmnote"></p>' +
     '<div class="cma"><button type="button" id="cmcopy" class="pri">Copy image</button><button type="button" id="cmdl">Download PNG</button><button type="button" id="cmtext">Copy quote and citation</button><button type="button" id="cmlink">Copy link</button><a id="cmx" target="_blank" rel="noopener">Open a post on X</a></div></div>';
   document.body.appendChild(modal);
@@ -585,25 +586,50 @@
     el = el && el.closest(BLOCKSEL);
     return el && view.contains(el) && el.closest(".doc") && !el.closest(".bl, .sx, .dh") ? el : null;
   }
-  function segsOf(block, range) {
+  function blockData(block, range) {
     var w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { return n.parentElement.closest(".pg, .bl") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
-    var segs = [], n;
+    var text = "", flags = [], n, lastWs = true;
     while ((n = w.nextNode())) {
-      var len = n.nodeValue.length, s = 0, e = len;
-      if (!range.intersectsNode(n)) { s = e = 0; }
-      else {
-        if (range.startContainer === n) s = range.startOffset;
-        if (range.endContainer === n) e = range.endOffset;
+      var v = n.nodeValue, s = 0, e = v.length;
+      if (!range.intersectsNode(n)) s = e = 0;
+      else { if (range.startContainer === n) s = range.startOffset; if (range.endContainer === n) e = range.endOffset; }
+      for (var i = 0; i < v.length; i++) {
+        var ws = /\s/.test(v[i]);
+        if (ws && lastWs) continue;
+        text += ws ? " " : v[i]; flags.push(i >= s && i < e); lastWs = ws;
       }
-      var t = n.nodeValue;
-      if (s > 0) segs.push({ t: t.slice(0, s), hl: false });
-      if (e > s) segs.push({ t: t.slice(s, e), hl: true });
-      if (e < len) segs.push({ t: t.slice(e), hl: false });
-      if (s === 0 && e === 0 && len) { segs.pop(); segs.push({ t: t, hl: false }); }
     }
+    var a = flags.indexOf(true), b = flags.lastIndexOf(true) + 1;
+    while (a >= 0 && a < b && text[a] === " ") a++;
+    while (b > a && text[b - 1] === " ") b--;
+    return a < 0 || b <= a ? null : { text: text.replace(/\s+$/, ""), sel: [a, b], hl: [[a, b]] };
+  }
+  function normRanges(rs) {
+    rs = rs.filter(function (r) { return r[1] > r[0]; }).sort(function (x, y) { return x[0] - y[0]; });
     var out = [];
-    segs.forEach(function (x) { if (out.length && out[out.length - 1].hl === x.hl) out[out.length - 1].t += x.t; else out.push({ t: x.t, hl: x.hl }); });
+    rs.forEach(function (r) { if (out.length && r[0] <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], r[1]); else out.push([r[0], r[1]]); });
     return out;
+  }
+  function shownRange(b, mode) {
+    // what part of the paragraph the image shows: the selection, or the paragraph trimmed to ~260 characters around it
+    if (mode === "sel") return { a: b.sel[0], b: b.sel[1], pre: false, post: false };
+    var a = 0, e = b.text.length, pre = false, post = false;
+    if (b.sel[0] > 300) { a = b.text.indexOf(" ", b.sel[0] - 260) + 1; pre = true; }
+    if (b.text.length - b.sel[1] > 300) { e = b.text.lastIndexOf(" ", b.sel[1] + 260); post = true; }
+    return { a: a, b: e, pre: pre, post: post };
+  }
+  function segsFor(b, mode) {
+    var sh = shownRange(b, mode), segs = [], pos = sh.a;
+    var hl = normRanges(b.hl.map(function (r) { return [Math.max(r[0], sh.a), Math.min(r[1], sh.b)]; }));
+    if (mode === "sel" && hl.length === 1 && hl[0][0] <= sh.a && hl[0][1] >= sh.b) hl = [];
+    if (sh.pre) segs.push({ t: "\u2026", hl: false, glueNext: true });
+    hl.forEach(function (r) {
+      if (r[0] > pos) segs.push({ t: b.text.slice(pos, r[0]), hl: false });
+      segs.push({ t: b.text.slice(r[0], r[1]), hl: true }); pos = r[1];
+    });
+    if (pos < sh.b) segs.push({ t: b.text.slice(pos, sh.b), hl: false });
+    if (sh.post) segs.push({ t: "\u2026", hl: false });
+    return segs;
   }
   function currentSelection() {
     var sel = window.getSelection();
@@ -621,7 +647,7 @@
     var i = all.indexOf(cs.a), k = all.indexOf(cs.b);
     if (i < 0 || k < 0) { i = all.indexOf(cs.a.closest("p, li") || cs.a); k = i; }
     if (i < 0) return null;
-    for (var x = i; x <= Math.min(k, i + 7); x++) { var sg = segsOf(all[x], cs.range); if (sg.some(function (s) { return s.hl && s.t.trim(); })) blocks.push(sg); }
+    for (var x = i; x <= Math.min(k, i + 7); x++) { var bd = blockData(all[x], cs.range); if (bd) blocks.push(bd); }
     if (!blocks.length) return null;
     var f = FILES[current.file], first = all[i];
     // nearest section marker and printed page before the passage
@@ -637,26 +663,59 @@
     if (page) cite += ", p. " + page;
     var bid = first.id || (first.querySelector("[id^='b']") || {}).id || "";
     var base = location.href.split("#")[0];
-    var quote = blocks.map(function (b) { return b.filter(function (s) { return s.hl; }).map(function (s) { return s.t; }).join(" ").replace(/\s+/g, " ").trim(); }).join(" ");
+    var quote = blocks.map(function (b) { return b.text.slice(b.sel[0], b.sel[1]); }).join(" ");
     return { blocks: blocks, cite: cite, link: base + "#" + current.file + (/^b\d+$/.test(bid) ? "-" + bid : ""), quote: quote };
   }
-  function trimContext(segs) {
-    // keep about 260 characters of context on each side of the highlighted part
-    var first = -1, last = -1;
-    segs.forEach(function (s, i) { if (s.hl) { if (first < 0) first = i; last = i; } });
-    var out = segs.slice(first, last + 1).map(function (s) { return { t: s.t, hl: s.hl }; });
-    var before = segs.slice(0, first).map(function (s) { return s.t; }).join(""), after = segs.slice(last + 1).map(function (s) { return s.t; }).join("");
-    if (before.length > 300) { before = before.slice(-260); before = "…" + before.slice(before.indexOf(" ")); }
-    if (after.length > 300) { after = after.slice(0, 260); after = after.slice(0, after.lastIndexOf(" ")) + "…"; }
-    if (before) out.unshift({ t: before, hl: false });
-    if (after) out.push({ t: after, hl: false });
-    return out;
+  function clipMode() { return modal.querySelector("input[name=cmctx]:checked").value; }
+  function renderEditor() {
+    var mode = clipMode(), h = "";
+    clip.blocks.forEach(function (b, i) {
+      var sh = shownRange(b, mode), pos = sh.a, p = "";
+      var hl = normRanges(b.hl.map(function (r) { return [Math.max(r[0], sh.a), Math.min(r[1], sh.b)]; }));
+      hl.forEach(function (r) { p += esc(b.text.slice(pos, r[0])) + "<mark>" + esc(b.text.slice(r[0], r[1])) + "</mark>"; pos = r[1]; });
+      p += esc(b.text.slice(pos, sh.b));
+      h += '<p data-i="' + i + '" data-a="' + sh.a + '">' + (sh.pre ? '<span class="el">\u2026 </span>' : "") + p + (sh.post ? '<span class="el"> \u2026</span>' : "") + "</p>";
+    });
+    $("cmedit").innerHTML = h;
+  }
+  function editOffset(p, node, off) {
+    // character offset inside paragraph p (ignoring the ellipsis spans), as an index into the block text
+    var w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { return n.parentElement.closest(".el") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
+    var pos = 0, n;
+    if (node.nodeType !== 3) { var r = document.createRange(); r.selectNodeContents(p); r.setEnd(node, off); var tmp = r.cloneContents(); tmp.querySelectorAll && tmp.querySelectorAll(".el").forEach(function (x) { x.remove(); }); return +p.dataset.a + tmp.textContent.length; }
+    while ((n = w.nextNode())) { if (n === node) return +p.dataset.a + pos + off; pos += n.nodeValue.length; }
+    return +p.dataset.a + pos;
+  }
+  function applyEdit() {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !clip) return;
+    var range = sel.getRangeAt(0), ed = $("cmedit");
+    if (!ed.contains(range.startContainer) || !ed.contains(range.endContainer)) return;
+    var erase = modal.querySelector("input[name=cmtool]:checked").value === "erase";
+    ed.querySelectorAll("p").forEach(function (p) {
+      if (!range.intersectsNode(p)) return;
+      var b = clip.blocks[+p.dataset.i], a = +p.dataset.a, e = a + p.textContent.length;
+      if (p.contains(range.startContainer)) a = editOffset(p, range.startContainer, range.startOffset);
+      if (p.contains(range.endContainer)) e = editOffset(p, range.endContainer, range.endOffset);
+      a = Math.max(0, Math.min(a, b.text.length)); e = Math.max(a, Math.min(e, b.text.length));
+      if (e <= a) return;
+      while (a > 0 && /\S/.test(b.text[a - 1]) && /\S/.test(b.text[a])) a--;      // snap to whole words
+      while (e < b.text.length && /\S/.test(b.text[e]) && /\S/.test(b.text[e - 1])) e++;
+      if (erase) {
+        var out = [];
+        b.hl.forEach(function (r) { if (r[0] < a) out.push([r[0], Math.min(r[1], a)]); if (r[1] > e) out.push([Math.max(r[0], e), r[1]]); });
+        b.hl = normRanges(out);
+      } else b.hl = normRanges(b.hl.concat([[a, e]]));
+    });
+    sel.removeAllRanges();
+    renderEditor(); drawClip();
   }
   function drawClip() {
     if (!clip) return;
     var mode = modal.querySelector("input[name=cmctx]:checked").value, shape = modal.querySelector("input[name=cmshape]:checked").value, dark = $("cmdark").checked;
     var C = dark ? { bg: "#13171c", ink: "#e5e8eb", muted: "#929da8", rule: "#2d3640", brass: "#dcb565", mark: "#6b5210", markink: "#ffffff" } : { bg: "#f5f6f3", ink: "#18212b", muted: "#65717c", rule: "#d3d8d1", brass: "#8a5f12", mark: "#ffe28a", markink: "#18212b" };
-    var paras = clip.blocks.map(function (b) { return mode === "sel" ? [{ t: b.filter(function (s) { return s.hl; }).map(function (s) { return s.t; }).join(" "), hl: false }] : trimContext(b); });
+    var paras = clip.blocks.map(function (b) { return segsFor(b, mode); });
+    var bar = $("cmbar").checked;
     var W = 1600, PAD = 110, serif = '"Source Serif 4", "Iowan Old Style", Georgia, serif', sans = '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif';
     var cv = $("cmcanvas"), g = cv.getContext("2d");
     function layout(fs) {
@@ -698,7 +757,7 @@
     cv.width = W; cv.height = H;
     g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
     var y = top + (target ? Math.max(0, (H - foot - top - L.h) / 2) : 0);
-    g.fillStyle = C.brass; g.fillRect(PAD - 28, y + 6, 6, L.h - 8);
+    if (bar) { g.fillStyle = C.brass; g.fillRect(PAD - 28, y + 6, 6, L.h - 8); }
     g.font = L.fs + "px " + serif; g.textBaseline = "alphabetic";
     L.lines.forEach(function (line) {
       if (!line) { y += Math.round(L.lh * 0.45); return; }
@@ -729,7 +788,7 @@
     clipBtn.hidden = true;
     modal.hidden = false;
     $("cmx").href = "https://x.com/intent/post?text=" + encodeURIComponent("“" + (clip.quote.length > 180 ? clip.quote.slice(0, 177).replace(/\s+\S*$/, "") + "…" : clip.quote) + "” " + clip.cite) + "&url=" + encodeURIComponent(clip.link);
-    var go = function () { drawClip(); $("cmcopy").focus(); };
+    var go = function () { renderEditor(); drawClip(); $("cmcopy").focus(); };
     if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('44px "Source Serif 4"'), document.fonts.load('600 27px "IBM Plex Sans"')]).then(go, go); else go();
   }
   function closeClip() { modal.hidden = true; clip = null; }
@@ -746,7 +805,11 @@
   document.addEventListener("selectionchange", function () { clearTimeout(placeClipBtn.t); placeClipBtn.t = setTimeout(placeClipBtn, 180); });
   clipBtn.addEventListener("mousedown", function (e) { e.preventDefault(); });
   clipBtn.addEventListener("click", openClip);
-  modal.addEventListener("change", drawClip);
+  modal.addEventListener("change", function (e) { if (e.target.name === "cmctx") renderEditor(); if (e.target.name !== "cmtool") drawClip(); });
+  $("cmedit").addEventListener("mouseup", function () { setTimeout(applyEdit, 0); });
+  $("cmedit").addEventListener("touchend", function () { setTimeout(applyEdit, 250); });
+  $("cmclear").addEventListener("click", function () { clip.blocks.forEach(function (b) { b.hl = []; }); renderEditor(); drawClip(); });
+  $("cmreset").addEventListener("click", function () { clip.blocks.forEach(function (b) { b.hl = [[b.sel[0], b.sel[1]]]; }); renderEditor(); drawClip(); });
   modal.addEventListener("click", function (e) { if (e.target === modal) closeClip(); });
   $("cmclose").addEventListener("click", closeClip);
   $("cmdl").addEventListener("click", function () {
