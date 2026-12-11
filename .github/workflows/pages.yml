@@ -23,5 +23,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      # the uploaded site is sometimes not visible to the deploy step straight away
+      - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
