@@ -10,6 +10,8 @@ The plan, decisions, counts and known gaps live in the claude.ai Project doc
   `build/assemble.py`; do not edit them by hand. `site/index.html`, `site/app.js`
   and `site/app.css` are hand-written.
 - `src_raw/` and `build/data/` are git-ignored and recreated by the build.
+- `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on every push to `main`
+  that changes it. Live site: https://meg11778.github.io/house-parliamentary-reference/
 
 ## Rules of the build
 - govinfo.gov must be reachable to fetch sources. Use the PDF text layer, not GPO's HTML.

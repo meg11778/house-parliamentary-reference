@@ -13,6 +13,8 @@ A linked, searchable reading library of U.S. House of Representatives procedure.
 
 ## Use it
 
+Live site: https://meg11778.github.io/house-parliamentary-reference/
+
 Open `site/index.html` in a browser, or serve the `site/` folder from any static host.
 Nothing needs a server. Addresses are plain hashes: `#hp-2-s11`, `#man-s911`,
 `#man-rule16-c4`, `#hinds-s5371`, `#cannon-s2647`.
