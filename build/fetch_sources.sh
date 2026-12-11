@@ -10,4 +10,6 @@ mkdir -p src_raw/hman/HMAN-119/pdf
 get "$G/HMAN-119/pdf/HMAN-119.pdf" src_raw/hman/HMAN-119/pdf/HMAN-119.pdf
 for v in 1 2 3 4 5; do get "$G/GPO-HPREC-HINDS-V$v/pdf/GPO-HPREC-HINDS-V$v.pdf" src_raw/prec/hinds-$v.pdf; done
 for v in 6 7 8; do get "$G/GPO-HPREC-CANNONS-V$v/pdf/GPO-HPREC-CANNONS-V$v.pdf" src_raw/prec/cannon-$v.pdf; done
+for v in 1 2 3 4 5 6 7 8 9 10-11 12-13 14 15 16 17 18; do get "$G/GPO-HPREC-DESCHLERS-V$v/pdf/GPO-HPREC-DESCHLERS-V$v.pdf" src_raw/prec/deschler-$v.pdf; done
+for v in 1 2 3; do get "$G/GPO-HPREC-PRECEDENTS-V$v/pdf/GPO-HPREC-PRECEDENTS-V$v.pdf" src_raw/prec/precedents-$v.pdf; done
 ls -la src_raw src_raw/prec

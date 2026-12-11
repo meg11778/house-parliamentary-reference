@@ -6,5 +6,7 @@ cd "$(dirname "$0")"
 python3 parse_hp.py
 python3 parse_manual.py
 python3 parse_prec.py
+python3 parse_desch.py
 rm -f ../site/content/*.js ../site/data/search-*.js
 python3 assemble.py
+python3 check_links.py

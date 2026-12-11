@@ -19,6 +19,9 @@ The plan, decisions, counts and known gaps live in the claude.ai Project doc
   link when the work is added. Patterns live only in `build/cite.py`.
 - The site must keep working from `file://`: content loads with script tags, never fetch.
 - Addresses are plain `#name` hashes (letters, digits, hyphens).
-- After a rebuild, check that every internal link resolves and look at the site in a
-  browser before committing.
+- After a rebuild, `build/check_links.py` must report 0 broken links, and look at the site
+  in a browser before committing.
+- Deschler-family and 2017 Precedents reading units are one section each, keyed
+  `deschler-<chapter>-<section>`; headnote anchors are `s<section>-<number>`.
+- A failed Pages run must be started fresh (workflow_dispatch), not re-run.
 - Commit generated `site/` files together with the script change that produced them.

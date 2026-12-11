@@ -323,3 +323,57 @@ def find_prec_cites(text, work):
                 emit(m.start(), items, "hinds" if v <= 5 else "cannon", v)
     cites.sort(key=lambda c: c["s"])
     return cites
+
+
+# ------------------------------------------------------------------ references inside Deschler's and the 2017 Precedents
+RE_D_HC = re.compile(r"\b([1-8]) (Hinds|Cannon)[’']?s?[’']? Precedents,? §§? ?(?=\d)")
+RE_D_NAMED = re.compile(r"(Deschler(?:-Brown(?:-Johnson)?)?(?:[’']s)? Precedents|Precedents \((?:Wickham|Smith)\)),? Chs?\.? (\d+)(?:,? §§? ?(?=\d))?")
+RE_D_CH = re.compile(r"\bCh\. (\d+),? §§? ?(?=\d)")
+RE_D_CHONLY = re.compile(r"\bCh\. (\d+), (?:supra|infra)\b")
+RE_D_SELF = re.compile(r"§§? ?(?=\d)")
+
+
+def find_desch_cites(text, fam, ch):
+    """Cites with t = hinds|cannon (vol, n) or t = deschler|precedents (ch, n)."""
+    cites = []
+    taken = [False] * (len(text) + 1)
+
+    def add(s, e, **kw):
+        if s >= e or any(taken[s:e]):
+            return
+        for i in range(s, e):
+            taken[i] = True
+        kw["s"], kw["e"] = s, e
+        cites.append(kw)
+
+    def emit(start, items, **kw):
+        first = True
+        for (s, e, n, n2) in items:
+            add(start if first else s, e, n=n, n2=n2, **kw)
+            first = False
+
+    for m in RE_D_HC.finditer(text):
+        items, _ = parse_list(text, m.end())
+        emit(m.start(), [it for it in items if "." not in it[2]], t=m.group(2).lower(), vol=int(m.group(1)))
+    for m in RE_D_NAMED.finditer(text):
+        f2 = "precedents" if m.group(1).startswith("Precedents") else "deschler"
+        if text[m.end() - 1:m.end()] in ("§", " ") and re.match(r"\d", text[m.end():m.end() + 1] or "") and "§" in m.group(0):
+            items, _ = parse_list(text, m.end())
+            if items:
+                emit(m.start(), items, t=f2, ch=m.group(2))
+                continue
+        add(m.start(), m.end(), t=f2, ch=m.group(2), n=None, n2=None)
+    for m in RE_D_CH.finditer(text):
+        items, _ = parse_list(text, m.end())
+        emit(m.start(), items, t=fam, ch=m.group(1))
+    for m in RE_D_CHONLY.finditer(text):
+        add(m.start(), m.start() + len("Ch. " + m.group(1)), t=fam, ch=m.group(1), n=None, n2=None)
+    for m in RE_D_SELF.finditer(text):
+        if m.end() < len(taken) and taken[m.end()]:
+            continue
+        items, end = parse_list(text, m.end())
+        if not items or not RE_CHAIN.match(text, end):
+            continue
+        emit(m.start(), items, t=fam, ch=str(ch))
+    cites.sort(key=lambda c: c["s"])
+    return cites

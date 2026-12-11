@@ -39,10 +39,15 @@
     loadScript("content/" + file + ".js", null, function () { delete asked[file]; delete waiting[key]; fail && fail(); });
   }
   function H(p) { return p.h || (p.h = p.b.join("")); }
-  var WN = { hp: "House Practice", manual: "Manual", hinds: "Hinds\u2019", cannon: "Cannon\u2019s" };
-  var WFULL = { hp: "House Practice", manual: "House Rules and Manual", hinds: "Hinds\u2019 Precedents", cannon: "Cannon\u2019s Precedents" };
+  var WN = { hp: "House Practice", manual: "Manual", hinds: "Hinds\u2019", cannon: "Cannon\u2019s", deschler: "Deschler", precedents: "Precedents" };
+  var WFULL = { hp: "House Practice", manual: "House Rules and Manual", hinds: "Hinds\u2019 Precedents", cannon: "Cannon\u2019s Precedents", deschler: "Deschler\u2019s Precedents", precedents: "Precedents of the House" };
+  function isUnit(f) { return f.w === "deschler" || f.w === "precedents"; }
+  function dName(f) { return f.w === "precedents" ? "Precedents of the House" : f.c <= 27 ? "Deschler\u2019s Precedents" : f.c <= 33 ? "Deschler-Brown Precedents" : "Deschler-Brown-Johnson Precedents"; }
+  function uShort(f) { return "Ch. " + f.c + (f.n ? " \u00a7 " + f.n : "") + ", " + f.t; }
+  var FIRSTU = {};
   var ROMV = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
   function isPrec(f) { return f.w === "hinds" || f.w === "cannon"; }
+  CORE.files.forEach(function (f) { if (isUnit(f) && !FIRSTU[f.w + "-" + f.c]) FIRSTU[f.w + "-" + f.c] = f.k; });
 
   /* ---------------- addresses */
   function parseHash(h) {
@@ -56,12 +61,18 @@
       var rs = (CORE.prec || {})[m[1]] || [], n = +m[2];
       for (var x = 0; x < rs.length; x++) if (n >= rs[x][0] && n <= rs[x][1]) return { view: "doc", file: rs[x][2], anchor: "s" + m[2] + m[3] };
     }
+    m = /^((deschler|precedents)-\d+)(?:-(\d+))?(?:-(s\d+(?:-\d+)?|b\d+))?$/.exec(h);
+    if (m) {
+      var uk = m[3] !== undefined ? m[1] + "-" + m[3] : FIRSTU[m[1]];
+      if (uk && FILES[uk]) return { view: "doc", file: uk, anchor: m[4] || null };
+    }
     if (FILES[h]) return { view: "doc", file: h, anchor: null };
     var i = h.lastIndexOf("-");
     if (i > 0 && FILES[h.slice(0, i)]) return { view: "doc", file: h.slice(0, i), anchor: h.slice(i + 1) };
     return { view: "home", unknown: h };
   }
   function label(f) {
+    if (isUnit(f)) return dName(f) + ", ch. " + f.c + ", " + f.ct + (f.n ? " \u00a7 " + f.n : "");
     if (isPrec(f)) return WFULL[f.w] + ", vol. " + ROMV[f.v] + ", ch. " + f.n + ", " + f.t;
     return f.w === "hp" ? "House Practice, ch. " + f.n + ", " + f.t : "House Rules and Manual, " + f.t;
   }
@@ -97,6 +108,17 @@
       });
       h += "</ol></details></details>";
     });
+    [["deschler", "Deschler\u2019s Precedents", "With Deschler-Brown and Deschler-Brown-Johnson"], ["precedents", "Precedents of the House", "2017 series (Wickham, Smith)"]].forEach(function (x) {
+      var fs = CORE.files.filter(function (f) { return f.w === x[0]; });
+      if (!fs.length) return;
+      h += '<details id="nav-' + x[0] + '"><summary>' + x[1] + "<small>" + x[2] + " \u00b7 chs. " + fs[0].c + "\u2013" + fs[fs.length - 1].c + "</small></summary>";
+      var c = 0;
+      fs.forEach(function (f) {
+        if (f.c !== c) { h += (c ? "</ol></details>" : "") + '<details class="vol"><summary>' + f.c + ". " + esc(f.ct) + "</summary><ol>"; c = f.c; }
+        h += '<li><a href="#' + f.k + '" data-k="' + f.k + '"><span class="n">' + (f.n ? "\u00a7" + f.n : "") + "</span><span>" + esc(f.t) + "</span></a></li>";
+      });
+      h += "</ol></details></details>";
+    });
     side.innerHTML = h;
   }
   function markSide(key) {
@@ -112,6 +134,14 @@
   }
 
   /* ---------------- home */
+  function unitCards() {
+    return [["deschler", "Deschler\u2019s Precedents", "Deschler, Deschler-Brown, Deschler-Brown-Johnson \u00b7 volumes 1\u201318"], ["precedents", "Precedents of the House", "2017 series \u00b7 volumes 1\u20133"]].map(function (x) {
+      var fs = CORE.files.filter(function (f) { return f.w === x[0]; });
+      if (!fs.length) return "";
+      var ns = fs.reduce(function (a, f) { return a + (f.ns || 0); }, 0);
+      return '<section class="work"><h2>' + x[1] + '</h2><p class="ed">' + x[2] + "</p><dl><dt>Chapters</dt><dd>" + fs[0].c + "\u2013" + fs[fs.length - 1].c + "</dd><dt>Sections</dt><dd>" + fs.length.toLocaleString() + "</dd><dt>Numbered precedents</dt><dd>" + ns.toLocaleString() + '</dd></dl><a class="go" href="#' + fs[0].k + '">Start at chapter ' + fs[0].c + ", " + esc(fs[0].ct) + "</a></section>";
+    }).join("");
+  }
   function precCards() {
     return ["hinds", "cannon"].map(function (w) {
       var fs = CORE.files.filter(function (f) { return f.w === w; });
@@ -127,18 +157,18 @@
     var nsec = hp.reduce(function (a, f) { return a + (f.ns || 0); }, 0);
     view.innerHTML = '<div class="wrap">' + (note ? '<p class="muted">' + esc(note) + "</p>" : "") +
       "<h1>The House\u2019s procedural works, linked together</h1>" +
-      '<p class="lede">Read House Practice, the House Rules and Manual, and Hinds\u2019 and Cannon\u2019s Precedents. Follow a citation straight to the section it names, and see from any Manual section or precedent which passages cite it.</p>' +
+      '<p class="lede">Read House Practice, the House Rules and Manual, and the precedents from Hinds\u2019 (1907) to the current series. Follow a citation straight to the section it names, and see from any Manual section or precedent which passages cite it.</p>' +
       '<div class="works">' +
       '<section class="work"><h2>House Practice</h2><p class="ed">A Guide to the Rules, Precedents and Procedures of the House · fifth edition, 2024</p><dl><dt>Chapters</dt><dd>' + hp.length + "</dd><dt>Sections</dt><dd>" + nsec + "</dd><dt>Printed pages</dt><dd>1–" + hp[hp.length - 1].p[1] + '</dd></dl><a class="go" href="#hp-1">Start at chapter 1, Adjournment</a></section>' +
       '<section class="work"><h2>House Rules and Manual</h2><p class="ed">Constitution, Jefferson’s Manual and Rules of the House · 119th Congress (H. Doc. 118-187)</p><dl><dt>Sections</dt><dd>§§ 1–1130</dd><dt>Rules</dt><dd>I–XXIX, with annotations</dd><dt>Printed pages</dt><dd>1–' + man[man.length - 1].p[1] + '</dd></dl><a class="go" href="#man-rule1">Start at Rule I, The Speaker</a></section>' +
-      precCards() + "</div>" +
+      precCards() + unitCards() + "</div>" +
       '<div class="legend"><h2>How citations appear</h2>' +
-      '<p><span class="eg"><a class="c l" href="#man-s911"><i>Manual</i> § 911</a></span>Solid underline: opens the cited Manual section, rule, clause, chapter or precedent, such as <a class="c l" href="#hinds-s5371">5 Hinds \u00a7 5371</a>. Hover for a preview.</p>' +
-      '<p><span class="eg"><span class="c u" title="Deschler\u2019s Precedents, ch. 27 \u00a7 3 (not loaded yet)">Deschler Ch 27 \u00a7 3</span></span>Dotted underline: recognized and tagged, but that work is not loaded yet. These turn into links as volumes are added.</p>' +
+      '<p><span class="eg"><a class="c l" href="#man-s911"><i>Manual</i> § 911</a></span>Solid underline: opens the cited Manual section, rule, clause, chapter or precedent, such as <a class="c l" href="#hinds-s5371">5 Hinds \u00a7 5371</a> or <a class="c l" href="#deschler-27-3-s3-77">Deschler Ch 27 \u00a7 3.77</a>. Hover for a preview.</p>' +
+      '<p><span class="eg"><span class="c u" title="Congressional Record, May 20, 2004, p. 10618 (not loaded yet)">108-2, May 20, 2004, p 10618</span></span>Dotted underline: recognized and tagged, but not linked yet. Congressional Record citations are the main ones left.</p>' +
       '<p><span class="eg"><a class="c x" href="https://www.govinfo.gov/link/uscode/2/287" target="_blank" rel="noopener">2 USC § 287</a></span>Arrow: opens the U.S. Code, Statutes at Large or public law on govinfo.gov.</p>' +
       '<p><span class="eg"><span class="pg" style="position:static;display:inline-block;width:auto;border:1px solid var(--rule);border-radius:3px;padding:0 5px">735</span></span>Margin numbers are the pages of the printed edition, for citing.</p>' +
       "</div>" +
-      '<p class="unoff">An unofficial reading copy. The text comes from the editions the Government Publishing Office publishes on govinfo.gov: <a href="https://www.govinfo.gov/app/details/GPO-HPRACTICE-118" target="_blank" rel="noopener">House Practice (2024)</a> and the <a href="https://www.govinfo.gov/app/details/HMAN-119" target="_blank" rel="noopener">House Rules and Manual, 119th Congress</a>, and Hinds\u2019 and Cannon\u2019s Precedents (<a href="https://www.govinfo.gov/app/details/GPO-HPREC-HINDS-V1" target="_blank" rel="noopener">volume I</a> onward). A few section numbers misprinted in the electronic edition of the precedents are corrected here. Check the official PDF before you cite. Built ' + esc(CORE.built) + ".</p></div>";
+      '<p class="unoff">An unofficial reading copy. The text comes from the editions the Government Publishing Office publishes on govinfo.gov: <a href="https://www.govinfo.gov/app/details/GPO-HPRACTICE-118" target="_blank" rel="noopener">House Practice (2024)</a> and the <a href="https://www.govinfo.gov/app/details/HMAN-119" target="_blank" rel="noopener">House Rules and Manual, 119th Congress</a>, and the <a href="https://www.govinfo.gov/collection/precedents-of-the-house" target="_blank" rel="noopener">precedents volumes</a> from Hinds\u2019 through the 2017 series. Deschler-Brown volume 16 (chapters 32 and 33) exists only as a scan, so its text has machine-reading errors. A few section numbers misprinted in the electronic edition of the precedents are corrected here. Check the official PDF before you cite. Built ' + esc(CORE.built) + ".</p></div>";
     setToc(null);
     markSide(null);
     window.scrollTo(0, 0);
@@ -155,7 +185,7 @@
     if (f.w === "manual") {
       h += '<div class="tools"><label><input type="checkbox" id="tonly"' + (textOnly ? " checked" : "") + "> Text only (hide annotations)</label></div>";
     }
-    h += "<h2>In this " + (f.w === "manual" ? "part" : "chapter") + "</h2>";
+    h += "<h2>In this " + (f.w === "manual" ? "part" : isUnit(f) ? "section" : "chapter") + "</h2>";
     if (payload.toc.length > 14) h += '<label class="vh" for="tocf">Filter sections</label><input id="tocf" type="search" placeholder="Filter sections">';
     h += "<ol>";
     payload.toc.forEach(function (t) {
@@ -175,8 +205,8 @@
     loadFile(route.file, function (payload) {
       if (parseHash(location.hash).file !== route.file) return;
       current = { file: route.file, payload: payload };
-      document.title = (f.w !== "manual" ? "Ch. " + f.n + " " : "") + f.t + " \u00b7 House parliamentary reference";
-      view.innerHTML = '<article class="doc' + (textOnly && f.w === "manual" ? " textonly" : "") + (isPrec(f) ? " prec" : "") + '">' + H(payload) + pager(f) + "</article>";
+      document.title = (isUnit(f) ? WN[f.w] + " ch. " + f.c + (f.n ? " \u00a7 " + f.n : "") + " " : f.w !== "manual" ? "Ch. " + f.n + " " : "") + f.t + " \u00b7 House parliamentary reference";
+      view.innerHTML = '<article class="doc' + (textOnly && f.w === "manual" ? " textonly" : "") + (isPrec(f) || isUnit(f) ? " prec" : "") + '">' + H(payload) + pager(f) + "</article>";
       setToc(payload, f);
       markSide(route.file);
       goAnchor(route.anchor, opts);
@@ -186,9 +216,10 @@
   }
   function pager(f) {
     var i = CORE.files.indexOf(f), prev = CORE.files[i - 1], next = CORE.files[i + 1], h = '<nav class="sx" aria-label="Previous and next">';
-    if (prev && prev.w === f.w) h += '<a href="#' + prev.k + '">\u2190 ' + esc(prev.w !== "manual" ? "Ch. " + prev.n + ", " + prev.t : prev.t) + "</a>";
+    var pl = function (x) { return isUnit(x) ? uShort(x) : x.w !== "manual" ? "Ch. " + x.n + ", " + x.t : x.t; };
+    if (prev && prev.w === f.w) h += '<a href="#' + prev.k + '">\u2190 ' + esc(pl(prev)) + "</a>";
     h += '<span class="st"></span>';
-    if (next && next.w === f.w) h += '<a href="#' + next.k + '">' + esc(next.w !== "manual" ? "Ch. " + next.n + ", " + next.t : next.t) + " \u2192</a>";
+    if (next && next.w === f.w) h += '<a href="#' + next.k + '">' + esc(pl(next)) + " \u2192</a>";
     return h + "</nav>";
   }
   var pendingTerms = null;
@@ -265,10 +296,11 @@
     if (start && start.tagName === "SPAN" && !start.textContent) start = start.parentElement;
     var nodes = [];
     if (!start) {
-      title = f.w !== "manual" ? "Chapter " + f.n : f.t; head = f.w !== "manual" ? f.t : "";
+      title = isUnit(f) ? "Ch. " + f.c + (f.n ? " \u00a7 " + f.n : "") : f.w !== "manual" ? "Chapter " + f.n : f.t; head = f.w !== "manual" ? f.t : "";
+      if (anchor && /^s\d+$/.test(anchor)) { var all = box.querySelectorAll("p"); for (var q = 0; q < Math.min(3, all.length); q++) if (nodes.indexOf(all[q]) < 0 && !all[q].classList.contains("ocr")) nodes.push(all[q]); }
       var ps = box.querySelectorAll("p"); for (var i = 0; i < Math.min(2, ps.length); i++) nodes.push(ps[i]);
     } else if (start.classList.contains("sx")) {
-      title = start.querySelector(".sn").textContent; head = (start.querySelector(".st") || {}).textContent || "";
+      title = (start.querySelector(".sn") || { textContent: isUnit(f) ? "Ch. " + f.c + " \u00a7 " + f.n : "" }).textContent; head = start.querySelector(".sn") ? (start.querySelector(".st") || {}).textContent || "" : f.t;
       for (var n = start.nextElementSibling, len = 0; n && !n.classList.contains("sx") && len < 900; n = n.nextElementSibling) { nodes.push(n); len += n.textContent.length; }
     } else if (/^H[234]$/.test(start.tagName)) {
       var sn = start.querySelector(".sn"); title = sn ? sn.textContent.replace(/\.$/, "") : ""; head = start.textContent.replace(sn ? sn.textContent : "", "").trim();
@@ -325,30 +357,32 @@
   /* ---------------- search */
   var searchReady = false, searchLoading = false, searchQueue = [];
   var S = { q: store.get("hpr-q") || "", scope: "all", limit: 60, sort: "rel" };
-  var precState = 0; // 0 not loaded, 1 loading, 2 ready
+  var GROUPS = { a: ["hinds", "cannon"], b: ["deschler", "precedents"] };
+  var GLAB = { a: "Hinds\u2019 and Cannon\u2019s (about 40 MB)", b: "Deschler\u2019s and the 2017 Precedents (about 60 MB)" };
+  var gState = { a: 0, b: 0 }; // 0 not loaded, 1 loading, 2 ready
   function unent(s) { return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&"); }
   function precRows(key, p) {
     var rows = [], sec = "", page = "";
     for (var i = 1; i < p.b.length; i++) {
       var s = p.b[i], m;
-      if ((m = /class="sx" id="s(\w+)"/.exec(s))) sec = m[1];
+      if ((m = /class="sx" id="s([\w-]+)"/.exec(s))) sec = m[1].replace("-", ".");
       if ((m = /class="pg"[^>]*>(\d+)</.exec(s))) page = m[1];
-      var id = /<p class="(\w+)" id="(b\d+)"/.exec(s);
+      var id = /<p class="(\w+)[^"]*" id="(b\d+)"/.exec(s);
       if (!id) continue;
       var body = s.slice(s.indexOf("<p class=")).replace(/<span class="pg"[^>]*>\d+<\/span>/, "");
       rows.push([id[2], sec ? "\u00a7 " + sec : "", page, id[1] === "hn" ? "h" : "", unent(body.replace(/<[^>]+>/g, ""))]);
     }
     return rows;
   }
-  function loadPrec(done) {
-    if (precState === 2) return done();
-    precState = 1;
-    var keys = CORE.files.filter(isPrec).map(function (f) { return f.k; }), left = keys.length;
+  function loadPrec(g, done) {
+    if (gState[g] === 2) return done();
+    gState[g] = 1;
+    var keys = CORE.files.filter(function (f) { return GROUPS[g].indexOf(f.w) >= 0; }).map(function (f) { return f.k; }), left = keys.length;
     keys.forEach(function (k) {
       loadFile(k, function (p) {
         docs[k] = precRows(k, p);
-        if (--left === 0) { precState = 2; done(); }
-      }, function () { precState = 0; done(); });
+        if (--left === 0) { gState[g] = 2; done(); }
+      }, function () { gState[g] = 0; done(); });
     });
   }
   var ORDER = {};
@@ -396,14 +430,19 @@
       var pr = parseHash("#" + m[1] + "-s" + m[2]);
       if (pr.view === "doc") out.push({ h: "#" + m[1] + "-s" + m[2], t: WFULL[m[1]] + " \u00a7 " + m[2], d: "Vol. " + ROMV[FILES[pr.file].v] + ", ch. " + FILES[pr.file].n + ", " + FILES[pr.file].t });
     }
+    if ((m = /^(deschler(?:-brown(?:-johnson)?)?|precedents(?:\s*\((?:wickham|smith)\))?)\s*(?:ch(?:apter|\.)?)?\s*(\d+)(?:\s*(?:\u00a7+|sec(?:tion)?\.?)?\s*(\d+)(?:\.(\d+))?)?$/.exec(s))) {
+      var fam = m[1].indexOf("prec") === 0 ? "precedents" : "deschler";
+      var hh = "#" + fam + "-" + m[2] + (m[3] ? "-" + m[3] + (m[4] ? "-s" + m[3] + "-" + m[4] : "") : ""), dr = parseHash(hh);
+      if (dr.view === "doc") out.push({ h: hh, t: dName(FILES[dr.file]) + ", ch. " + m[2] + (m[3] ? " \u00a7 " + m[3] + (m[4] ? "." + m[4] : "") : ""), d: FILES[dr.file].ct + (m[3] ? ": " + FILES[dr.file].t : "") });
+    }
     if (s.length >= 4) CORE.files.forEach(function (f) {
-      if (f.t.toLowerCase().indexOf(s) >= 0 && out.length < 6) out.push({ h: "#" + f.k, t: f.w === "manual" ? "Manual" : WFULL[f.w] + ", ch. " + f.n, d: f.t });
+      if (f.t.toLowerCase().indexOf(s) >= 0 && out.length < 6) out.push({ h: "#" + f.k, t: f.w === "manual" ? "Manual" : isUnit(f) ? dName(f) + ", ch. " + f.c + (f.n ? " \u00a7 " + f.n : "") : WFULL[f.w] + ", ch. " + f.n, d: f.t });
     });
     return out;
   }
   var lower = {};
   function runSearch(terms, scope) {
-    var hits = [], counts = { hp: 0, manual: 0, hinds: 0, cannon: 0 };
+    var hits = [], counts = { hp: 0, manual: 0, hinds: 0, cannon: 0, deschler: 0, precedents: 0 };
     for (var key in docs) {
       var f = FILES[key]; if (!f) continue;
       var rows = docs[key], lc = lower[key];
@@ -451,21 +490,25 @@
     if (!searchReady) view.innerHTML = '<div class="wrap"><div class="shead"><h1>Search</h1></div>' + jh + '<p class="loading">Loading the full text of both works…</p></div>';
     ensureSearch(function () {
       if (parseHash(location.hash).view !== "search") return;
-      if (precState !== 2 && S.scope !== "hp" && S.scope !== "manual") S.scope = "all";
+      if (S.scope !== "hp" && S.scope !== "manual" && S.scope !== "all" && gState[GROUPS.a.indexOf(S.scope) >= 0 ? "a" : "b"] !== 2) S.scope = "all";
       var res = runSearch(terms, S.scope), hits = res.hits;
       hits.sort(S.sort === "rel" ? function (a, b) { return b.s - a.s || a.o - b.o; } : function (a, b) { return a.o - b.o; });
-      var total = res.counts.hp + res.counts.manual + res.counts.hinds + res.counts.cannon;
+      var total = res.counts.hp + res.counts.manual + res.counts.hinds + res.counts.cannon + res.counts.deschler + res.counts.precedents;
       var chipf = function (id, lab, n) { return '<button type="button" class="chip" data-scope="' + id + '" aria-pressed="' + (S.scope === id) + '">' + lab + " " + n.toLocaleString() + "</button>"; };
-      var precUi = !CORE.files.some(isPrec) ? "" : precState === 2 ? chipf("hinds", "Hinds\u2019", res.counts.hinds) + chipf("cannon", "Cannon\u2019s", res.counts.cannon)
-        : '<button type="button" class="chip" id="addprec"' + (precState === 1 ? " disabled" : "") + ">" + (precState === 1 ? "Loading Hinds\u2019 and Cannon\u2019s\u2026" : "Also search Hinds\u2019 and Cannon\u2019s (about 40 MB)") + "</button>";
+      var precUi = "";
+      ["a", "b"].forEach(function (g) {
+        if (!CORE.files.some(function (f) { return GROUPS[g].indexOf(f.w) >= 0; })) return;
+        if (gState[g] === 2) GROUPS[g].forEach(function (w) { precUi += chipf(w, WN[w], res.counts[w]); });
+        else precUi += '<button type="button" class="chip addprec" data-g="' + g + '"' + (gState[g] === 1 ? " disabled" : "") + ">" + (gState[g] === 1 ? "Loading\u2026" : "Also search " + GLAB[g]) + "</button>";
+      });
       var chip = function (id, lab, n) { return '<button type="button" class="chip" data-scope="' + id + '" aria-pressed="' + (S.scope === id) + '">' + lab + " " + n.toLocaleString() + "</button>"; };
       var h = '<div class="wrap"><div class="shead"><h1>' + total.toLocaleString() + " paragraph" + (total === 1 ? "" : "s") + " for “" + esc(S.q) + '”</h1></div>' + jh +
-        '<div class="shead"><div class="chips">' + chip("all", precState === 2 ? "All works" : "Both works", total) + chip("hp", "House Practice", res.counts.hp) + chip("manual", "Manual", res.counts.manual) + precUi + '</div><div class="chips"><button type="button" class="chip" data-sort="rel" aria-pressed="' + (S.sort === "rel") + '">Best match first</button><button type="button" class="chip" data-sort="book" aria-pressed="' + (S.sort === "book") + '">Book order</button></div></div>';
+        '<div class="shead"><div class="chips">' + chip("all", gState.a === 2 || gState.b === 2 ? "All loaded" : "Both works", total) + chip("hp", "House Practice", res.counts.hp) + chip("manual", "Manual", res.counts.manual) + precUi + '</div><div class="chips"><button type="button" class="chip" data-sort="rel" aria-pressed="' + (S.sort === "rel") + '">Best match first</button><button type="button" class="chip" data-sort="book" aria-pressed="' + (S.sort === "book") + '">Book order</button></div></div>';
       if (!hits.length) h += '<p class="muted">Nothing matched. Try fewer words, or drop the quotation marks.</p>';
       h += '<ol class="res">';
       hits.slice(0, S.limit).forEach(function (x) {
         var f = FILES[x.k], r = x.r;
-        var where = isPrec(f) ? "Vol. " + ROMV[f.v] + ", ch. " + f.n + ", " + f.t + (r[1] ? " " + r[1] : "") : f.w === "hp" ? "Ch. " + f.n + ", " + f.t + (/§/.test(r[1]) ? " " + r[1].replace(/^Ch\. \d+ /, "") : "") : (f.g === "Rules of the House" ? f.t.split(".")[0] + ", " : f.s + ", ") + r[1];
+        var where = isUnit(f) ? "Ch. " + f.c + ", " + f.ct + (r[1] ? " " + r[1] : f.n ? " \u00a7 " + f.n : "") : isPrec(f) ? "Vol. " + ROMV[f.v] + ", ch. " + f.n + ", " + f.t + (r[1] ? " " + r[1] : "") : f.w === "hp" ? "Ch. " + f.n + ", " + f.t + (/§/.test(r[1]) ? " " + r[1].replace(/^Ch\. \d+ /, "") : "") : (f.g === "Rules of the House" ? f.t.split(".")[0] + ", " : f.s + ", ") + r[1];
         h += '<li><span class="w">' + WN[f.w] + '</span><a href="#' + x.k + "-" + r[0] + '" data-hit="1">' + esc(where) + '</a> <span class="muted">p. ' + esc(r[2]) + "</span><p>" + snippetHtml(r[4], x.at, terms) + "</p></li>";
       });
       h += "</ol>";
@@ -474,7 +517,7 @@
     });
   }
   view.addEventListener("click", function (e) {
-    if (e.target.id === "addprec") { loadPrec(function () { if (parseHash(location.hash).view === "search") renderSearch(); }); renderSearch(); return; }
+    if (e.target.classList.contains("addprec")) { loadPrec(e.target.dataset.g, function () { if (parseHash(location.hash).view === "search") renderSearch(); }); renderSearch(); return; }
     var c = e.target.closest(".chip");
     if (c) {
       if (c.dataset.scope) S.scope = c.dataset.scope;

@@ -1,6 +1,6 @@
 """Assemble the static site: content shards, search shards, nav data. Reads data/hp.json + data/manual_flat.json."""
 import json, os, re, html, shutil, sys, collections
-from cite import find_cites, find_prec_cites, roman
+from cite import find_cites, find_prec_cites, find_desch_cites, roman
 
 SITE = "../site"
 for sub in ("content", "data", "fig"):
@@ -59,6 +59,58 @@ def to_roman(n):
             out += s
             n -= v
     return out
+
+
+# ------------------------------------------------------------------ Deschler family and the 2017 Precedents
+prec2 = json.load(open("data/prec2.json"))["units"]
+D = {}          # (fam, ch) -> {sec: unit}
+for u in prec2:
+    u["blocks"] = [b for b in u["blocks"] if runs_text(b["r"]).strip() not in ("", "f")]
+    u["key"] = f"{u['fam']}-{u['ch']}-{u['sec']}"
+    u["subs"] = {b["sub"] for b in u["blocks"] if "sub" in b}
+    D.setdefault((u["fam"], u["ch"]), {})[u["sec"]] = u
+d_bl = collections.defaultdict(lambda: {"hp": [], "manual": []})
+
+
+def dwork(fam, ch):
+    if fam == "precedents":
+        return "Precedents of the House"
+    return "Deschler\u2019s Precedents" if ch <= 27 else ("Deschler-Brown Precedents" if ch <= 33 else "Deschler-Brown-Johnson Precedents")
+
+
+def resolve_d(t, ch, n):
+    """-> (href, note, backlink key)"""
+    fam = "precedents" if t.startswith("precedents") else "deschler"
+    try:
+        ch = int(ch)
+    except (TypeError, ValueError):
+        return None, None, None
+    secs = D.get((fam, ch))
+    if not secs:
+        return None, None, None
+    order = sorted(secs)
+    if not n:
+        u = secs[order[0]]
+        return f"#{u['key']}", None, (fam, ch, None, None)
+    m = re.match(r"(\d+)(?:\.(\d+))?", n)
+    if not m:
+        return None, None, None
+    sec = int(m.group(1))
+    note = None
+    if sec not in secs:
+        lower = [s for s in order if s <= sec]
+        if not lower:
+            return None, None, None
+        note = f"\u00a7 {sec} was not found as a heading in chapter {ch}; opening \u00a7 {lower[-1]}"
+        u = secs[lower[-1]]
+        return f"#{u['key']}", note, (fam, ch, u["sec"], None)
+    u = secs[sec]
+    if m.group(2):
+        sub = f"{sec}.{int(m.group(2))}"
+        if sub in u["subs"]:
+            return f"#{u['key']}-s{sec}-{int(m.group(2))}", None, (fam, ch, sec, sub)
+        note = f"\u00a7 {sub} was not found as a headnote; opening \u00a7 {sec}"
+    return f"#{u['key']}", note, (fam, ch, sec, None)
 
 
 # ------------------------------------------------------------------ Manual: divisions
@@ -268,6 +320,10 @@ def cite_open(c, work, ctx):
         href, note, tgt = resolve_prec(t, c["n"], c.get("vol"))
         if href and "pbl" in ctx:
             ctx["pbl"].append((t, tgt))
+    elif t.startswith("deschler") or t.startswith("precedents"):
+        href, note, tgt = resolve_d(t, c.get("ch"), c.get("n"))
+        if href and "dbl" in ctx:
+            ctx["dbl"].append(tgt)
     if href:
         stats[(work, t, "linked")] += 1
         ttl = f' title="{escq(note)}"' if note else ""
@@ -305,6 +361,8 @@ def render_runs(runs, work, ctx, cite=True):
                 sc_mask.extend([1 if s == "sc" else 0] * len(t))
         if work in ("hinds", "cannon"):
             cites = find_prec_cites(text, work)
+        elif work in ("deschler", "precedents"):
+            cites = find_desch_cites(text, work, ctx["file"]["ch"])
         else:
             cites = find_cites(text, work, sc_mask=sc_mask, chapters=chap_titles if work == "hp" else None)
     bounds = set([0, len(text)])
@@ -392,7 +450,7 @@ for f in hp_files:
     for i, b in enumerate(bl):
         k = b["k"]
         bid = f"b{i}"
-        ctx = {"file": f, "bl": [], "pbl": []}
+        ctx = {"file": f, "bl": [], "pbl": [], "dbl": []}
         pg = ""
         if b["p"] != lastpage:
             pg = f'<span class="pg" title="Page {esc(str(b["p"]))} of the printed edition">{esc(str(b["p"]))}</span>'
@@ -459,6 +517,8 @@ for f in hp_files:
             backlinks[n].append((f["file"], bid, f"Ch. {f['n']}, {f['title']}" + (f" § {cursec}" if cursec else ""), snippet(text)))
         for key in dict.fromkeys(ctx["pbl"]):
             prec_bl[key]["hp"].append((f["file"], bid, f"Ch. {f['n']}, {f['title']}" + (f" § {cursec}" if cursec else ""), snippet(text)))
+        for key in dict.fromkeys(ctx["dbl"]):
+            d_bl[key]["hp"].append((f["file"], bid, f"Ch. {f['n']}, {f['title']}" + (f" § {cursec}" if cursec else ""), snippet(text)))
     endlist()
     write_content(f["file"], {"t": f["title"], "w": "hp", "toc": toc, "h": "".join(out)})
     search_docs[f["file"]] = docs
@@ -479,7 +539,7 @@ for d in divs:
     for i, b in enumerate(bl):
         k = b["k"]
         bid = f"b{i}"
-        ctx = {"file": d, "bl": [], "pbl": []}
+        ctx = {"file": d, "bl": [], "pbl": [], "dbl": []}
         pg = ""
         if b["p"] != lastpage:
             pg = f'<span class="pg" title="Page {esc(str(b["p"]))} of the printed edition">{esc(str(b["p"]))}</span>'
@@ -523,6 +583,8 @@ for d in divs:
             docs.append([bid, curlabel, str(b["p"]), "h" if k in ("h", "cap") else "", b["_t"]])
         for key in dict.fromkeys(ctx["pbl"]):
             prec_bl[key]["manual"].append((d["file"], bid, (d["title"].split(".")[0] if "rule" in d else d["short"]) + ", " + curlabel, snippet(b["_t"])))
+        for key in dict.fromkeys(ctx["dbl"]):
+            d_bl[key]["manual"].append((d["file"], bid, (d["title"].split(".")[0] if "rule" in d else d["short"]) + ", " + curlabel, snippet(b["_t"])))
     write_content(d["file"], {"t": d["title"], "w": "manual", "toc": toc, "h": "".join(out)})
     search_docs[d["file"]] = docs
     content_index.append({"k": d["file"], "w": "manual", "g": d["group"], "t": d["title"], "s": d["short"], "r": list(d["range"]) if d["range"] else None, "p": [str(d["pages"][0]), str(d["pages"][1])]})
@@ -596,6 +658,86 @@ for w, items in groups:
             ch["_entry"]["f"] = name
             content_index.append(ch["_entry"])
 
+# ---- Deschler family and 2017 Precedents
+dgroups = []
+gcur = []
+gsize = 0
+gwork = None
+for u in prec2:
+    fam, ch, sec = u["fam"], u["ch"], u["sec"]
+    wl = dwork(fam, ch)
+    ct = nice(u["chtitle"]) if u["chtitle"].isupper() else u["chtitle"]
+    title = u["title"] or ("Introduction" if sec == 0 else f"Section {sec}")
+    h1 = (f"\u00a7 {sec}. " if sec else "") + title
+    ub = d_bl.get((fam, ch, sec, None))
+    cb = d_bl.get((fam, ch, None, None)) if sec == sorted(D[(fam, ch)])[0] else None
+    blh = ""
+    for src in (ub, cb):
+        if src:
+            blh += bl_html(src["hp"], "House Practice") + bl_html(src["manual"], "the Manual")
+    parts = [f'<header class="dh"><p class="eyebrow">{esc(wl)} \u00b7 Chapter {ch}, {esc(ct)}</p><h1>{esc(h1)}</h1></header>'
+             + (f'<p class="ocr">This volume is a scan on govinfo. Its text was read by machine and has errors and gaps; check the PDF before relying on a passage.</p>' if u["ocr"] else "")
+             + (f'<div class="sx" id="s{sec}"><span class="st">Whole section</span>{blh}</div>' if blh else f'<span id="s{sec}"></span>')]
+    toc = []
+    lastpage = None
+    for i, b in enumerate(u["blocks"]):
+        k = b["k"]
+        if k == "sec":
+            continue
+        bid = f"b{i}"
+        ctx = {"file": u}
+        pg = ""
+        if b["p"] != lastpage:
+            pg = f'<span class="pg" title="Page {esc(str(b["p"]))} of the printed volume">{esc(str(b["p"]))}</span>'
+            lastpage = b["p"]
+        runs = b["r"]
+        pre = ""
+        if "sub" in b:
+            sub = b["sub"]
+            t0 = runs_text(runs)
+            m = re.match(r"\u00a7\s*\d+\.\d+[\s.\u2014\u2013-]*", t0)
+            cut = m.end() if m else 0
+            rr = []
+            left = cut
+            for t, s in runs:
+                if left >= len(t):
+                    left -= len(t)
+                    continue
+                rr.append([t[left:], s])
+                left = 0
+            runs = rr
+            aid = "s" + sub.replace(".", "-")
+            toc.append([aid, f"\u00a7 {sub} {snippet(t0[cut:], 90)}", 2])
+            sb = d_bl.get((fam, ch, sec, sub))
+            sblh = (bl_html(sb["hp"], "House Practice") + bl_html(sb["manual"], "the Manual")) if sb else ""
+            pre = f'<div class="sx" id="{aid}"><a class="sn" href="#{u["key"]}-{aid}">\u00a7 {esc(sub)}</a><span class="st">{esc(wl)}, ch. {ch}</span>{sblh}</div>'
+        if k == "cap":
+            toc.append([bid, snippet(runs_text(runs), 80), 1])
+            parts.append(f'<h4 class="cap" id="{bid}">{pg}{esc(runs_text(runs))}</h4>')
+        else:
+            cls = {"hn": "hn", "q": "q", "q2": "q q2", "fn": "fn", "bp": "bp"}[k]
+            parts.append(f'{pre}<p class="{cls}" id="{bid}">{pg}{render_runs(runs, fam, ctx)}</p>')
+    payload = {"t": h1, "w": fam, "toc": toc, "b": parts}
+    js = "HPR.reg(" + json.dumps(u["key"]) + "," + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ");\n"
+    if gcur and (gsize + len(js) > 750_000 or gwork != fam):
+        dgroups.append((gwork, gcur)); gcur = []; gsize = 0
+    gwork = fam
+    gcur.append((u, js)); gsize += len(js)
+    u["_entry"] = {"k": u["key"], "w": fam, "c": ch, "n": sec, "t": title, "ct": ct, "v": u["vol"], "p": u["p"], "ns": len(u["subs"])}
+    if u["ocr"]:
+        u["_entry"]["o"] = 1
+if gcur:
+    dgroups.append((gwork, gcur))
+gi = collections.Counter()
+for w, items in dgroups:
+    gi[w] += 1
+    name = f"{w}-g{gi[w]}"
+    with open(f"{SITE}/content/{name}.js", "w") as fh:
+        for u, js in items:
+            fh.write(js)
+            u["_entry"]["f"] = name
+            content_index.append(u["_entry"])
+
 # ---- core data
 core = {
     "files": content_index,
@@ -624,6 +766,7 @@ with open(f"{SITE}/data/core.js", "w") as f:
     f.write("window.HPR_CORE=" + json.dumps(core, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
 # ---- report
+print("deschler/precedents targets cited:", len(d_bl), "units", len(prec2))
 print("volume mismatches", dict(volmis), "precedent sections cited:", len(prec_bl), "of", sum(len(v) for v in precsec.values()))
 rep = {"prec_cited": len(prec_bl), "volmis": dict(volmis), "stats": {" / ".join(map(str, k)): v for k, v in sorted(stats.items(), key=lambda kv: str(kv[0]))},
        "manual_sections": len(secmap), "manual_sections_cited_from_hp": len(backlinks),
